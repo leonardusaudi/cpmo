@@ -111,6 +111,87 @@
       animation: pulseHalo 2.2s infinite;
     }
 
+    /* Nominee announcement: intro text, then each slot reveals one by one */
+    @keyframes announceInOut {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); letter-spacing: 0.3em; }
+      15% { opacity: 1; transform: translate(-50%, -50%) scale(1); letter-spacing: 0.08em; }
+      80% { opacity: 1; transform: translate(-50%, -50%) scale(1.02); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.15); visibility: hidden; }
+    }
+    @keyframes announceDot {
+      0%, 100% { opacity: 0.2; transform: translateY(0); }
+      50% { opacity: 1; transform: translateY(-4px); }
+    }
+    @keyframes slotIn {
+      0% { opacity: 0; transform: scale(0.5); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes slotSpin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes slotOut {
+      0% { opacity: 1; transform: scale(1); filter: brightness(1); }
+      50% { opacity: 1; transform: scale(1.2); filter: brightness(2.5); }
+      100% { opacity: 0; transform: scale(0.3); visibility: hidden; }
+    }
+    @keyframes slotQ {
+      0%, 100% { opacity: 0.45; transform: scale(0.92); }
+      50% { opacity: 1; transform: scale(1.08); }
+    }
+    @keyframes nomineePop {
+      0% { opacity: 0; transform: scale(0.2); filter: brightness(2.5) blur(4px); }
+      60% { opacity: 1; transform: scale(1.12); filter: brightness(1.3) blur(0); }
+      100% { opacity: 1; transform: scale(1); filter: brightness(1); }
+    }
+    @keyframes nomineeFlash {
+      0% { opacity: 0; transform: scale(0.4); }
+      30% { opacity: 0.9; transform: scale(1.3); }
+      100% { opacity: 0; transform: scale(2); }
+    }
+    @keyframes pillUp {
+      0% { opacity: 0; transform: translateY(10px) scale(0.7); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .nominee-announce {
+      position: absolute; left: 50%; top: 50%;
+      opacity: 0; white-space: nowrap; pointer-events: none; z-index: 5;
+      animation: announceInOut 2s cubic-bezier(0.16, 1, 0.3, 1) 0.4s forwards;
+    }
+    .nominee-announce .dot { display: inline-block; animation: announceDot 0.9s ease-in-out infinite; }
+    .nominee-announce .dot:nth-child(2) { animation-delay: 0.15s; }
+    .nominee-announce .dot:nth-child(3) { animation-delay: 0.3s; }
+
+    .nominee-slot {
+      opacity: 0;
+      animation:
+        slotIn 0.4s ease-out 1.9s forwards,
+        slotOut 0.35s ease-in var(--t) forwards;
+    }
+    .nominee-slot-ring {
+      border: 3px dashed rgba(190, 242, 100, 0.75);
+      animation: slotSpin 1.4s linear infinite;
+    }
+    .nominee-slot-q { animation: slotQ 0.8s ease-in-out infinite; }
+    .nominee-orb {
+      opacity: 0;
+      animation: nomineePop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--t) + 0.1s) forwards;
+    }
+    .nominee-flash {
+      opacity: 0;
+      background: radial-gradient(circle, rgba(255,255,255,0.9) 0%, rgba(190,242,100,0.55) 40%, transparent 70%);
+      animation: nomineeFlash 0.7s ease-out calc(var(--t) + 0.05s) forwards;
+    }
+    .nominee-pill {
+      opacity: 0;
+      animation: pillUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) calc(var(--t) + 0.4s) forwards;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .nominee-announce, .nominee-slot, .nominee-flash { display: none; }
+      .nominee-orb, .nominee-pill { animation-duration: 0.01s; }
+    }
+
     /* Kinetic Animations */
     @keyframes floatSlow {
       0%, 100% { transform: translateY(0px) rotate(0deg); }
@@ -175,6 +256,10 @@
     .stagger-2 { animation: slideUpFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; animation-delay: 0.14s; }
     .stagger-3 { animation: slideUpFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; animation-delay: 0.23s; }
     .stagger-4 { animation: slideUpFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; animation-delay: 0.32s; }
+
+    /* Hide scrollbar but keep scrolling */
+    .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; -webkit-overflow-scrolling: touch; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
 
     /* Custom Scrollbar */
     .custom-scroll {
@@ -411,36 +496,11 @@
     const totalSlides = 18;
 
     /**
-     * WEB AUDIO API: Aransemen Koplo "Singkong dan Keju" + Kendang Beat
+     * WEB AUDIO API: SFX (backsound DJ ada di bawah)
      */
     let audioCtx = null;
     let isPlayingAudio = false;
-    let bgmInterval = null;
-    let stepIndex = 0;
 
-    // Melodi "Singkong dan Keju" + ketukan kendang koplo ('dut' | 'tak' | 'roll')
-    const KOPLO_STEPS = [
-      // "Kau bi-lang cin-ta pa-da-ku"
-      [329.63, "dut"], [329.63, "tak"], [349.23, "dut"], [392.00, "tak"],
-      [440.00, "dut"], [392.00, "tak"], [349.23, "dut"], [329.63, "tak"],
-      // "A-ku bi-lang pi-kir du-lu"
-      [293.66, "dut"], [293.66, "tak"], [329.63, "dut"], [349.23, "tak"],
-      [392.00, "dut"], [349.23, "tak"], [329.63, "dut"], [293.66, "tak"],
-      // "Se-le-ra ki-ta ter-la-lu ja-uh ber-be-da"
-      [261.63, "dut"], [293.66, "tak"], [329.63, "dut"], [349.23, "tak"],
-      [392.00, "dut"], [392.00, "tak"], [440.00, "dut"], [392.00, "tak"],
-      [349.23, "dut"], [329.63, "tak"], [293.66, "dut"], [0, "roll"],
-      // Reff: "A-ku su-ka sing-kong, kau su-ka ke-ju"
-      [523.25, "dut"], [523.25, "tak"], [493.88, "dut"], [440.00, "tak"],
-      [392.00, "dut"], [440.00, "tak"], [392.00, "dut"], [349.23, "tak"],
-      [329.63, "dut"], [349.23, "tak"], [392.00, "dut"], [440.00, "tak"],
-      [392.00, "dut"], [0, "tak"], [0, "roll"], [0, "tak"],
-      // "O-o-o-o... a-ku su-ka jaipong, kau su-ka dis-ko"
-      [440.00, "dut"], [440.00, "tak"], [392.00, "dut"], [349.23, "tak"],
-      [329.63, "dut"], [349.23, "tak"], [392.00, "dut"], [329.63, "tak"],
-      [293.66, "dut"], [329.63, "tak"], [349.23, "dut"], [329.63, "tak"],
-      [261.63, "dut"], [0, "tak"], [0, "roll"], [0, "roll"]
-    ];
 
     function initAudio() {
       if (!audioCtx) {
@@ -538,24 +598,172 @@
       });
     }
 
+    /**
+     * NOMINEE ANNOUNCEMENT SFX: drumroll + slide whistle + cartoon pops
+     * Timings match the CSS: intro text 0.4s–2.4s, nominee i reveals at 2.7 + i*1.0s
+     */
+    let announceBus = null;
+    let noiseBuffer = null;
+
+    function getNoiseBuffer() {
+      if (!noiseBuffer) {
+        noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 1, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      return noiseBuffer;
+    }
+
+    function stopAnnouncementSFX() {
+      if (announceBus && audioCtx) {
+        const now = audioCtx.currentTime;
+        announceBus.gain.cancelScheduledValues(now);
+        announceBus.gain.setValueAtTime(announceBus.gain.value, now);
+        announceBus.gain.linearRampToValueAtTime(0, now + 0.05);
+        const old = announceBus;
+        setTimeout(() => old.disconnect(), 200);
+      }
+      announceBus = null;
+      if (bgmGain && audioCtx) {
+        bgmGain.gain.cancelScheduledValues(audioCtx.currentTime);
+        setBgmLevel(BGM_VOLUME, null, 0.25);
+      }
+    }
+
+    function sfxNoiseHit(bus, at, dur, vol, filterType, freq) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = getNoiseBuffer();
+      const f = audioCtx.createBiquadFilter();
+      f.type = filterType;
+      f.frequency.setValueAtTime(freq, at);
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(vol, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      src.connect(f); f.connect(g); g.connect(bus);
+      src.start(at, Math.random() * 0.5);
+      src.stop(at + dur + 0.02);
+    }
+
+    function sfxTone(bus, at, type, f0, f1, dur, vol) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, at);
+      osc.frequency.exponentialRampToValueAtTime(f1, at + dur * 0.8);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      osc.connect(g); g.connect(bus);
+      osc.start(at);
+      osc.stop(at + dur + 0.02);
+      return osc;
+    }
+
+    function playNomineeAnnouncementSFX(nomineeCount) {
+      if (!audioCtx || !isPlayingAudio) return;
+      stopAnnouncementSFX();
+
+      const t0 = audioCtx.currentTime;
+      announceBus = audioCtx.createGain();
+      announceBus.gain.value = 1;
+      announceBus.connect(audioCtx.destination);
+      const bus = announceBus;
+
+      // Turn the DJ backsound down during the drumroll, back up after the last nominee
+      bgmGain && bgmGain.gain.cancelScheduledValues(t0);
+      setBgmLevel(BGM_DUCK_VOLUME, t0, 0.3);
+      setBgmLevel(BGM_VOLUME, t0 + 2.7 + nomineeCount * 1.0 + 0.6, 0.8, BGM_DUCK_VOLUME);
+
+      // 1) Snare drumroll, building up from 0.4s to 2.35s
+      const rollStart = t0 + 0.4, rollEnd = t0 + 2.35;
+      for (let t = rollStart; t < rollEnd; t += 0.045) {
+        const p = (t - rollStart) / (rollEnd - rollStart);
+        const vol = 0.04 + p * p * 0.16;
+        sfxNoiseHit(bus, t, 0.05, vol, "bandpass", 1600 + p * 900);
+        if (Math.round((t - rollStart) / 0.045) % 8 === 0) {
+          sfxTone(bus, t, "sine", 130, 60, 0.12, 0.08 + p * 0.1); // little tom thump
+        }
+      }
+
+      // 2) Funny slide whistle "wiiiiuu~" rising with wobble, over the end of the roll
+      const whistle = sfxTone(bus, t0 + 1.6, "sine", 500, 1700, 0.8, 0.07);
+      const lfo = audioCtx.createOscillator();
+      const lfoGain = audioCtx.createGain();
+      lfo.frequency.value = 9;
+      lfoGain.gain.value = 40;
+      lfo.connect(lfoGain); lfoGain.connect(whistle.frequency);
+      lfo.start(t0 + 1.6); lfo.stop(t0 + 2.45);
+
+      // 3) Cymbal crash + kick when the text disappears
+      sfxNoiseHit(bus, t0 + 2.4, 1.2, 0.14, "highpass", 6000);
+      sfxTone(bus, t0 + 2.4, "sine", 160, 45, 0.3, 0.22);
+
+      // 4) Cartoon "bloop" for each nominee, pitch climbs; last one gets a ta-da
+      const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 987.77];
+      for (let i = 0; i < nomineeCount; i++) {
+        const at = t0 + 2.7 + i * 1.0 + 0.1;
+        const base = scale[Math.min(i, scale.length - 1)];
+        sfxTone(bus, at, "sine", base * 0.5, base * 1.5, 0.16, 0.14);
+        sfxTone(bus, at + 0.09, "triangle", base, base * 2, 0.12, 0.06);
+        if (i === nomineeCount - 1) {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => {
+            sfxTone(bus, at + 0.25 + k * 0.08, "square", f, f, 0.45, 0.035);
+          });
+          sfxNoiseHit(bus, at + 0.25, 0.6, 0.06, "highpass", 7000);
+        }
+      }
+    }
+
+    /**
+     * BACKSOUND: DJ Singkong dan Keju (breakbeat slowed), looping
+     */
+    const BGM_SRC = "bgm-singkong-keju.mp3";
+    const BGM_VOLUME = 0.8;
+    const BGM_DUCK_VOLUME = 0.18;
+    let bgmAudio = null;
+    let bgmGain = null;
+
+    function ensureBgm() {
+      if (bgmAudio) return;
+      bgmAudio = new Audio(BGM_SRC);
+      bgmAudio.loop = true;
+      bgmAudio.preload = "auto";
+      try {
+        // Route through Web Audio so the volume can be ducked (also works on iOS)
+        const src = audioCtx.createMediaElementSource(bgmAudio);
+        bgmGain = audioCtx.createGain();
+        bgmGain.gain.value = BGM_VOLUME;
+        src.connect(bgmGain);
+        bgmGain.connect(audioCtx.destination);
+      } catch (err) {
+        bgmGain = null;
+        bgmAudio.volume = BGM_VOLUME;
+      }
+    }
+
+    function setBgmLevel(level, at = null, rampSec = 0.3, fromLevel = null) {
+      if (!bgmGain || !audioCtx) return;
+      const start = at ?? audioCtx.currentTime;
+      bgmGain.gain.setValueAtTime(fromLevel ?? bgmGain.gain.value, start);
+      bgmGain.gain.linearRampToValueAtTime(level, start + rampSec);
+    }
+
     function startBGM() {
       initAudio();
       if (isPlayingAudio) return;
       isPlayingAudio = true;
-      document.getElementById("audio-label").textContent = "Koplo On";
+      document.getElementById("audio-label").textContent = "Music On";
       document.getElementById("eq-bars").classList.add("eq-playing");
 
-      bgmInterval = setInterval(() => {
-        const [freq, beat] = KOPLO_STEPS[stepIndex % KOPLO_STEPS.length];
-        playKendangBeat(beat);
-        if (freq > 0) playSynthTone(freq, 0.22, 0.04);
-        stepIndex++;
-      }, 215);
+      ensureBgm();
+      const p = bgmAudio.play();
+      if (p && p.catch) p.catch(() => {});
     }
 
     function stopBGM() {
       isPlayingAudio = false;
-      if (bgmInterval) clearInterval(bgmInterval);
+      if (bgmAudio) bgmAudio.pause();
+      stopAnnouncementSFX();
       document.getElementById("audio-label").textContent = "Sound Off";
       document.getElementById("eq-bars").classList.remove("eq-playing");
     }
@@ -616,7 +824,6 @@
       ];
 
       const renderSingleOrb = (personName, idx, isFeatured, compact = false) => {
-        const delayClass = `orb-reveal-${Math.min(idx + 1, 6)}`;
         const sizeClass = compact
           ? (isFeatured ? "w-20 h-20 sm:w-22 sm:h-22" : "w-16 h-16 sm:w-20 sm:h-20")
           : (isFeatured ? "w-28 h-28 sm:w-32 sm:h-32" : "w-24 h-24 sm:w-28 sm:h-28");
@@ -627,14 +834,24 @@
           ? "bg-lime-300 text-black font-extrabold shadow-lg"
           : "bg-black/60 backdrop-blur-md text-white font-semibold border border-white/15";
 
+        // Reveal one by one after the "nominasinya adalah..." intro (slots show at 1.9s)
+        const revealAt = 2.7 + idx * 1.0;
+
         return `
-          <div class="${delayClass} flex flex-col items-center">
-            <div class="relative ${sizeClass} rounded-full ${ringClass} flex items-center justify-center transition-transform hover:scale-105">
-              <div class="w-full h-full rounded-full bg-gradient-to-br ${orbGradients[idx % orbGradients.length]} flex items-center justify-center relative overflow-hidden border border-white/15 px-2 text-center">
-                <span class="font-display font-extrabold ${compact ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'} tracking-wider text-white drop-shadow">${escapeHTML(getInitials(personName))}</span>
+          <div class="flex flex-col items-center" style="--t:${revealAt}s;">
+            <div class="relative ${sizeClass}">
+              <div class="nominee-slot absolute inset-0 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center">
+                <div class="nominee-slot-ring absolute inset-0 rounded-full"></div>
+                <span class="nominee-slot-q font-display font-extrabold ${compact ? 'text-xl' : 'text-2xl'} text-lime-300">?</span>
+              </div>
+              <div class="nominee-flash absolute inset-0 rounded-full pointer-events-none"></div>
+              <div class="nominee-orb relative w-full h-full rounded-full ${ringClass} flex items-center justify-center">
+                <div class="w-full h-full rounded-full bg-gradient-to-br ${orbGradients[idx % orbGradients.length]} flex items-center justify-center relative overflow-hidden border border-white/15 px-2 text-center">
+                  <span class="font-display font-extrabold ${compact ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'} tracking-wider text-white drop-shadow">${escapeHTML(getInitials(personName))}</span>
+                </div>
               </div>
             </div>
-            <span class="mt-2 px-3 py-1 rounded-full ${compact ? 'text-[11px] max-w-[140px]' : 'text-xs max-w-[230px]'} tracking-tight whitespace-normal text-center leading-tight break-words ${pillClass}">
+            <span class="nominee-pill mt-2 px-3 py-1 rounded-full ${compact ? 'text-[11px] max-w-[140px]' : 'text-xs max-w-[230px]'} tracking-tight whitespace-normal text-center leading-tight break-words ${pillClass}">
               ${escapeHTML(personName)}
             </span>
           </div>
@@ -669,7 +886,7 @@
         `;
       } else {
         orbsLayout = `
-          <div class="flex flex-wrap justify-center gap-3.5 py-2 px-1 max-h-[44vh] overflow-y-auto custom-scroll">
+          <div class="flex flex-wrap justify-center gap-3.5 py-2 px-1 max-h-[44vh] overflow-y-auto overflow-x-hidden no-scrollbar">
             ${names.map((n, i) => renderSingleOrb(n, i, i === names.length - 1, true)).join("")}
           </div>
         `;
@@ -693,7 +910,10 @@
           </div>
 
           <!-- Popping Circular Nominee Avatars -->
-          <div class="my-auto w-full">
+          <div class="my-auto w-full relative">
+            <div class="nominee-announce font-display font-extrabold text-lg sm:text-xl text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
+              🥁 Dan nominasinya adalah<span class="dot">.</span><span class="dot">.</span><span class="dot">.</span>
+            </div>
             ${orbsLayout}
           </div>
 
@@ -976,6 +1196,11 @@
 
       viewport.innerHTML = html;
       renderProgressBars();
+
+      stopAnnouncementSFX();
+      if (currentSlide >= 2 && currentSlide <= 15 && CATEGORIES[currentSlide - 2]) {
+        playNomineeAnnouncementSFX(CATEGORIES[currentSlide - 2].nominees.length);
+      }
 
       if (currentSlide === totalSlides - 1) {
         triggerConfettiBurst(false);
